@@ -155,6 +155,20 @@
     <script>
         const { createApp } = Vue;
 
+        // 每年的憑證目標與起算點。2027 年起，目標＝前一年的總張數。
+        // Apps Script 回傳的張數從 2026 年一直累加，
+        // base = 前一年底的累計張數，扣掉後才是當年張數（未滿 1,000 度的零頭帶到下一年）。
+        // 2027 的 237 為 2026-12-29 推估的 2026 全年張數，跨年後以 12/31 的實際累計核對。
+        const CERT_YEARS = {
+            2026: { base: 0, target: 210 },
+            2027: { base: 237, target: 237 }
+        };
+        const certYear = (reportDate) => {
+            const years = Object.keys(CERT_YEARS).map(Number).sort((a, b) => a - b);
+            const y = parseInt(String(reportDate).slice(0, 4), 10);
+            return CERT_YEARS[y] || CERT_YEARS[y < years[0] ? years[0] : years[years.length - 1]];
+        };
+
         createApp({
             data() {
                 return {
@@ -168,6 +182,7 @@
                     rawDataPreview: [],
                     certsTotal: 0,       
                     certsLeftover: 0,    
+                    certsTarget: 210,
                     currentChartType: 'power',
                     timeSeriesChartInst: null
                 }
@@ -203,7 +218,9 @@
                             this.latestPowerMap = data.latest_power_w || {};
                             this.timeSeriesMap = data.time_series_kw || {};
                             
-                            this.certsTotal = data.certs_total || 0;
+                            const cy = certYear(this.reportDate);
+                            this.certsTarget = cy.target;
+                            this.certsTotal = Math.max((data.certs_total || 0) - cy.base, 0);
                             this.certsLeftover = data.certs_leftover || 0;
                             
                             this.rawDataPreview = [
@@ -226,19 +243,20 @@
                 },
                 initGauges() {
                     const gauge1 = echarts.init(document.getElementById('gauge1'));
-                    gauge1.setOption(this.getGaugeOption('張', this.certsTotal, 210, '#10b981')); 
+                    gauge1.setOption(this.getGaugeOption('張', this.certsTotal, this.certsTarget, '#10b981')); 
 
                     const gauge2 = echarts.init(document.getElementById('gauge2'));
                     gauge2.setOption(this.getGaugeOption('度', this.certsLeftover, 1000, '#3b82f6')); 
                 },
                 getGaugeOption(unit, value, max, color) {
-                    const remain = max - value;
-                    const remainText = unit === '張' ? `距年度目標還差 ${remain} 張` : `距下一張還差 ${remain} 度`;
-                    const remainColor = unit === '張' ? '#f43f5e' : '#f59e0b'; 
+                    const remain = Math.max(max - value, 0);
+                    const reached = unit === '張' && value >= max;
+                    const remainText = reached ? (value > max ? `✅ 已超過年度目標 ${value - max} 張` : '✅ 已達成年度目標') : unit === '張' ? `⬇ 距年度目標還差 ${remain} 張` : `⬇ 距下一張還差 ${remain} 度`;
+                    const remainColor = reached ? '#10b981' : unit === '張' ? '#f43f5e' : '#f59e0b'; 
 
                     return {
                         title: {
-                            text: `{valueText|${value}} {unitText|${unit}}\n{gapText|⬇ ${remainText}}`,
+                            text: `{valueText|${value}} {unitText|${unit}}\n{gapText|${remainText}}`,
                             left: 'center', top: 'center',
                             textStyle: {
                                 rich: {
