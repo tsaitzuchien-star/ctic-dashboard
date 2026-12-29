@@ -232,13 +232,14 @@
                     gauge2.setOption(this.getGaugeOption('度', this.certsLeftover, 1000, '#3b82f6')); 
                 },
                 getGaugeOption(unit, value, max, color) {
-                    const remain = max - value;
-                    const remainText = unit === '張' ? `距年度目標還差 ${remain} 張` : `距下一張還差 ${remain} 度`;
-                    const remainColor = unit === '張' ? '#f43f5e' : '#f59e0b'; 
+                    const remain = Math.max(max - value, 0);
+                    const reached = unit === '張' && value >= max;
+                    const remainText = reached ? (value > max ? `✅ 已超過年度目標 ${value - max} 張` : '✅ 已達成年度目標') : unit === '張' ? `⬇ 距年度目標還差 ${remain} 張` : `⬇ 距下一張還差 ${remain} 度`;
+                    const remainColor = reached ? '#10b981' : unit === '張' ? '#f43f5e' : '#f59e0b'; 
 
                     return {
                         title: {
-                            text: `{valueText|${value}} {unitText|${unit}}\n{gapText|⬇ ${remainText}}`,
+                            text: `{valueText|${value}} {unitText|${unit}}\n{gapText|${remainText}}`,
                             left: 'center', top: 'center',
                             textStyle: {
                                 rich: {
